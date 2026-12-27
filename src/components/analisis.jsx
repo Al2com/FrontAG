@@ -73,13 +73,14 @@ const DesgloseFumigacion = ({ fumigacion }) => (
 // El riego no se registra como operacion: vive en gastos_riego (goteo: agua,
 // mantenimiento, abono) y en riegos_manta. Ambos llegan juntos en el campo
 // "riego" de /api/gastos/resumen, diferenciados por concepto ("manta" o no).
-const DesgloseRiego = ({ lineasRiego, costeOperacionesRiego }) => {
+const DesgloseRiego = ({ lineasRiego, filasOperaciones }) => {
   if (lineasRiego === null) return <p className="rentabilidad-vacio">Cargando gastos de riego…</p>
 
   const goteo = lineasRiego.filter(l => l.concepto !== 'manta')
   const manta = lineasRiego.filter(l => l.concepto === 'manta')
   const totalGoteo = goteo.reduce((suma, l) => suma + l.importe, 0)
   const totalManta = manta.reduce((suma, l) => suma + l.importe, 0)
+  const totalOperaciones = filasOperaciones.reduce((suma, f) => suma + f.precio + (f.precioMaterial ?? 0), 0)
 
   // el goteo se agrupa por concepto (agua / mantenimiento / abono): al usuario
   // le interesa el total de cada uno, no cada recibo por separado
@@ -91,14 +92,14 @@ const DesgloseRiego = ({ lineasRiego, costeOperacionesRiego }) => {
   return (
     <>
       <div className="analisis-kpis">
-        <KpiCard etiqueta="Riego por goteo" valor={formatoEuro(totalGoteo)} />
+        <KpiCard etiqueta="Recibos de riego" valor={formatoEuro(totalGoteo)} />
         <KpiCard etiqueta="Riego a manta" valor={formatoEuro(totalManta)} sub={`${manta.length} registro(s)`} />
       </div>
 
       <div className="rentabilidad-desplegable">
         {Object.entries(goteoPorConcepto).map(([concepto, importe]) => (
           <FilaDesglose key={concepto}>
-            <span style={{ textTransform: 'capitalize' }}>Goteo: {concepto}</span>
+            <span style={{ textTransform: 'capitalize' }}>Recibo: {concepto}</span>
             <span>{formatoEuro(importe)}</span>
           </FilaDesglose>
         ))}
@@ -108,11 +109,11 @@ const DesgloseRiego = ({ lineasRiego, costeOperacionesRiego }) => {
         </FilaDesglose>
         <FilaDesglose>
           <span>Mano de obra de riego (operaciones)</span>
-          <span>{formatoEuro(costeOperacionesRiego)}</span>
+          <span>{formatoEuro(totalOperaciones)}</span>
         </FilaDesglose>
         <div className="rentabilidad-total">
           <span>Total riego</span>
-          <span>{formatoEuro(totalGoteo + totalManta + (costeOperacionesRiego ?? 0))}</span>
+          <span>{formatoEuro(totalGoteo + totalManta + totalOperaciones)}</span>
         </div>
       </div>
     </>
@@ -453,7 +454,7 @@ const Analisis = () => {
               <KpiCard
                 etiqueta="Gastos totales"
                 valor={formatoEuro(rentabilidadParcela.costes)}
-                sub={formatoEuroHng(resumen ? resumen.gastoPorHanegada : porHng(rentabilidadParcela.costes))}
+                sub={formatoEuroHng(porHng(rentabilidadParcela.costes))}
               />
             </div>
 
@@ -504,7 +505,7 @@ const Analisis = () => {
             {tipo === 'riego' ? (
               <DesgloseRiego
                 lineasRiego={lineasRiego}
-                costeOperacionesRiego={desglose?.gastoTotal ?? null}
+                filasOperaciones={filasTipo}
               />
             ) : !desglose ? (
               <p className="rentabilidad-vacio">Cargando desglose…</p>

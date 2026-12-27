@@ -1,6 +1,6 @@
 import { useEffect, useState, Fragment } from 'react'
 import gastosService from '../services/gastos'
-import { Scissors, Sprout, Wrench, Tractor, SprayCan, Droplets, Landmark, ClipboardList } from 'lucide-react'
+import { Scissors, Sprout, Wrench, Tractor, SprayCan, Droplets, Landmark, ClipboardList, Citrus } from 'lucide-react'
 import './Style/cards.css'
 
 // icono segun el tipo de operacion (poda, abonado, mantenimiento, tractor...)
@@ -10,8 +10,23 @@ const IconoTipo = ({ tipo }) => {
   if (t.includes('abon')) return <Sprout />
   if (t.includes('manten')) return <Wrench />
   if (t.includes('tractor')) return <Tractor />
+  if (t.includes('riego')) return <Droplets />
   return <ClipboardList />
 }
+
+const formatoEuro = (valor) => `${valor.toFixed(2)} €`
+
+const colorGanancia = (valor) => ({ color: valor < 0 ? 'var(--persimmon)' : 'var(--grove)' })
+
+// ingresos, gastos y ganancia (ingresos - gastos) de una parcela, una
+// explotación o el total
+const Balance = ({ ingresos, gastos, ganancia }) => (
+  <div className="rentabilidad-resumen" style={{ flexWrap: 'wrap' }}>
+    <span>Ingresos: {formatoEuro(ingresos)}</span>
+    <span>Gastos: {formatoEuro(gastos)}</span>
+    <strong style={colorGanancia(ganancia)}>Ganancia neta: {formatoEuro(ganancia)}</strong>
+  </div>
+)
 
 const Gastos = () => {
   const anioActual = new Date().getFullYear()
@@ -46,10 +61,8 @@ const Gastos = () => {
     parcelasPorExplotacion[p.explotacion].push(p)
   })
 
-  // total agregado de todas las explotaciones: no hace falta pedir nada más al
-  // back, resumen.porExplotacion ya trae el coste de cada explotación (incluye
-  // materiales, horas, riego e impuestos) filtrado por el propietario logueado
-  const totalGastosExplotaciones = resumen.porExplotacion.reduce((acc, e) => acc + e.coste, 0)
+  // totales de todas las explotaciones, a partir de lo que ya trae el back
+  const sumar = (campo) => resumen.porExplotacion.reduce((acc, e) => acc + e[campo], 0)
 
   return (
     <div className="rentabilidad-contenedor">
@@ -58,7 +71,7 @@ const Gastos = () => {
           <div className="filtro-explo">
             <div className="barra-select">
               <select value={campaña} onChange={(e) => setCampaña(e.target.value)}>
-                <option value="todas">Campaña ▾</option>
+                <option value="todas">Todos los años</option>
                 {anios.map(a => <option key={a} value={a}>{a}</option>)}
               </select>
             </div>
@@ -82,17 +95,19 @@ const Gastos = () => {
                 <h4>{explo.nombre}</h4>
               </div>
               <div className="rentabilidad-cabecera-der">
-                <span className="rentabilidad-coste">{explo.coste.toFixed(2)} €</span>
+                <span className="rentabilidad-coste" style={colorGanancia(explo.gananciaNeta)}>{formatoEuro(explo.gananciaNeta)}</span>
                 <img src="./plus.png" alt="plus" />
               </div>
             </div>
+
+            <Balance ingresos={explo.ingresos} gastos={explo.coste} ganancia={explo.gananciaNeta} />
 
             {estaAbierta && (
               <div className="rentabilidad-desplegable">
                 {parcelas.map(p => (
                   <div key={p.id} className="rentabilidad-fila-parcela">
                     <span>{p.nombre}</span>
-                    <span>{p.costeTotal.toFixed(2)} €</span>
+                    <span style={colorGanancia(p.gananciaNeta)}>{formatoEuro(p.gananciaNeta)}</span>
                   </div>
                 ))}
               </div>
@@ -101,15 +116,11 @@ const Gastos = () => {
         )
       })}
 
-      {/* total agregado: suma de todas las explotaciones. El desglose por
-          explotación ya está arriba, aquí solo el importe conjunto */}
-      <h3 className="rentabilidad-titulo-seccion">Detalle total gastos explotaciones</h3>
+      {/* total agregado: suma de todas las explotaciones */}
+      <h3 className="rentabilidad-titulo-seccion">Total explotaciones</h3>
 
       <div className="rentabilidad-card">
-        <div className="rentabilidad-total">
-          <span>Total todas las explotaciones</span>
-          <span>{totalGastosExplotaciones.toFixed(2)} €</span>
-        </div>
+        <Balance ingresos={sumar('ingresos')} gastos={sumar('coste')} ganancia={sumar('gananciaNeta')} />
       </div>
 
       {/* desglose completo por parcela */}
@@ -117,12 +128,6 @@ const Gastos = () => {
 
       {resumen.porParcela.map(parcela => {
         const estaAbierta = parcelaAbierta === parcela.id
-
-        // agrupo el riego por concepto sumando los meses del año
-        const riegoPorConcepto = {}
-        parcela.riego.forEach(r => {
-          riegoPorConcepto[r.concepto] = (riegoPorConcepto[r.concepto] || 0) + r.importe
-        })
 
         return (
           <div key={parcela.id} className="rentabilidad-card">
@@ -132,7 +137,7 @@ const Gastos = () => {
                 <h4>{parcela.nombre}</h4>
               </div>
               <div className="rentabilidad-cabecera-der">
-                <span className="rentabilidad-coste">{parcela.costeTotal.toFixed(2)} €</span>
+                <span className="rentabilidad-coste" style={colorGanancia(parcela.gananciaNeta)}>{formatoEuro(parcela.gananciaNeta)}</span>
                 <img src="./plus.png" alt="plus" />
               </div>
             </div>
@@ -141,6 +146,7 @@ const Gastos = () => {
               <span>{parcela.explotacion}</span>
               <span>{parcela.variedad}</span>
             </div>
+            <Balance ingresos={parcela.ingresos} gastos={parcela.costeTotal} ganancia={parcela.gananciaNeta} />
 
             {estaAbierta && (
               <div className="rentabilidad-desplegable">
@@ -156,6 +162,28 @@ const Gastos = () => {
                   </thead>
                   <tbody>
 
+                    {/* cosecha: los ingresos de los que se restan los gastos */}
+                    {parcela.recolecciones.length === 0
+                      ? (
+                        <tr>
+                          <td colSpan={5} style={{ fontStyle: 'italic', color: 'var(--c-texto-apagado)' }}>
+                            Sin recolección registrada
+                          </td>
+                        </tr>
+                      )
+                      : parcela.recolecciones.map((r, i) => (
+                        <tr key={`cosecha-${i}`}>
+                          <td><span className="gasto-concepto"><Citrus /><span>Cosecha</span></span></td>
+                          <td className="detalle-fechas">{r.fecha} · {r.kilos} kg × {r.precioKg} €/kg</td>
+                          <td>—</td>
+                          <td>—</td>
+                          <td>{formatoEuro(r.importe)}</td>
+                        </tr>
+                      ))
+                    }
+
+                    <tr className="tabla-separador"><td colSpan={5}></td></tr>
+
                     {/* operaciones: una fila por cada operación individual (fecha, operario, horas, precio) */}
                     {parcela.operaciones.map(op => (
                       <Fragment key={op.tipo}>
@@ -169,7 +197,7 @@ const Gastos = () => {
                                 </span>
                               )}
                             </td>
-                            <td className="detalle-fechas">{f.fecha} · {f.operario}</td>
+                            <td className="detalle-fechas">{f.fecha} · {f.operario}{f.descripcion ? ` · ${f.descripcion}` : ''}</td>
                             <td>{f.horas.toFixed(1)} h</td>
                             <td>—</td>
                             <td>{f.precio.toFixed(2)} €</td>
@@ -207,8 +235,9 @@ const Gastos = () => {
                             <td className="detalle-fechas">
                               {fum.fecha} · {fum.unidades} turbo{fum.unidades !== 1 ? 's' : ''}
                               {fum.hanegadas > 0 && ` · ${fum.hanegadas} han.`}
+                              {fum.descripcion ? ` · ${fum.descripcion}` : ''}
                             </td>
-                            <td>{fum.descripcion}</td>
+                            <td>—</td>
                             <td>{fum.litros} L</td>
                             <td>{fum.precio.toFixed(2)} €</td>
                           </tr>
@@ -244,9 +273,10 @@ const Gastos = () => {
                       : parcela.fumigacionesMochila.map(fum => (
                         <Fragment key={`mochila-${fum.id}`}>
                           <tr>
-                            <td><span className="gasto-concepto"><SprayCan /><span>Mochila hierba</span></span></td>
+                            <td><span className="gasto-concepto"><SprayCan /><span>Mochila</span></span></td>
                             <td className="detalle-fechas">
                               {fum.fecha} · {fum.operario} · {fum.unidades} mochila{fum.unidades !== 1 ? 's' : ''}
+                              {fum.descripcion ? ` · ${fum.descripcion}` : ''}
                             </td>
                             <td>{(fum.duracion_minutos / 60).toFixed(1)} h</td>
                             <td>{fum.litros} L</td>
@@ -270,51 +300,64 @@ const Gastos = () => {
                       ))
                     }
 
-                    {/* impuestos */}
-                    {parcela.impuestos.total > 0 && (
-                      <Fragment>
-                        <tr className="tabla-separador"><td colSpan={5}></td></tr>
-                        {parcela.impuestos.municipal > 0 && (
-                          <tr>
-                            <td><span className="gasto-concepto"><Landmark /><span>Impuesto municipal</span></span></td>
-                            <td>Anual</td>
-                            <td>—</td>
-                            <td>—</td>
-                            <td>{parcela.impuestos.municipal.toFixed(2)} €</td>
-                          </tr>
-                        )}
-                        {parcela.impuestos.cequiaje > 0 && (
-                          <tr>
-                            <td><span className="gasto-concepto"><Droplets /><span>Cequiaje</span></span></td>
-                            <td>Anual</td>
-                            <td>—</td>
-                            <td>—</td>
-                            <td>{parcela.impuestos.cequiaje.toFixed(2)} €</td>
-                          </tr>
-                        )}
-                      </Fragment>
-                    )}
+                    {/* impuestos: se muestran aunque sean 0 para ver si faltan por rellenar */}
+                    <tr className="tabla-separador"><td colSpan={5}></td></tr>
+                    {[
+                      { etiqueta: 'Contribución (municipal)', icono: <Landmark />, importe: parcela.impuestos.municipal },
+                      { etiqueta: 'Cequiaje', icono: <Droplets />, importe: parcela.impuestos.cequiaje },
+                    ].map(({ etiqueta, icono, importe }) => (
+                      <tr key={etiqueta}>
+                        <td><span className="gasto-concepto">{icono}<span>{etiqueta}</span></span></td>
+                        <td>{parcela.impuestos.anios > 1 ? `Anual × ${parcela.impuestos.anios} años` : 'Anual'}</td>
+                        <td>—</td>
+                        <td>—</td>
+                        <td>{formatoEuro(importe)}</td>
+                      </tr>
+                    ))}
 
-                    {/* gasto de riego agrupado por concepto */}
-                    {Object.keys(riegoPorConcepto).length > 0 && (
-                      <Fragment>
-                        <tr className="tabla-separador"><td colSpan={5}></td></tr>
-                        {Object.entries(riegoPorConcepto).map(([concepto, importe]) => (
-                          <tr key={`riego-${concepto}`}>
-                            <td><span className="gasto-concepto"><Droplets /><span style={{ textTransform: 'capitalize' }}>Riego · {concepto}</span></span></td>
-                            <td>Recibos del año</td>
-                            <td>—</td>
-                            <td>—</td>
-                            <td>{importe.toFixed(2)} €</td>
-                          </tr>
-                        ))}
-                      </Fragment>
+                    {/* riego: una fila por cada riego a manta y por cada recibo mensual */}
+                    <tr className="tabla-separador"><td colSpan={5}></td></tr>
+                    {parcela.riego.length === 0
+                      ? (
+                        <tr>
+                          <td colSpan={5} style={{ fontStyle: 'italic', color: 'var(--c-texto-apagado)' }}>
+                            Sin riegos
+                          </td>
+                        </tr>
+                      )
+                      : parcela.riego.map((r, i) => (
+                        <tr key={`riego-${i}`}>
+                          <td><span className="gasto-concepto"><Droplets /><span>Riego · {r.concepto}</span></span></td>
+                          <td className="detalle-fechas">
+                            {r.concepto === 'manta'
+                              ? `${r.fecha} · ${r.hanegadas} han. × ${r.precioHanegada} €/han.`
+                              : `Recibo de ${r.fecha}`}
+                          </td>
+                          <td>—</td>
+                          <td>—</td>
+                          <td>{formatoEuro(r.importe)}</td>
+                        </tr>
+                      ))
+                    }
+                    {parcela.riego.length > 0 && (
+                      <tr className="tabla-fila-subtotal">
+                        <td colSpan={4}>Total riego</td>
+                        <td>{formatoEuro(parcela.riegoTotal)}</td>
+                      </tr>
                     )}
 
                     {/* total */}
                     <tr className="tabla-total">
-                      <td colSpan={4}><strong>TOTAL</strong></td>
-                      <td><strong>{parcela.costeTotal.toFixed(2)} €</strong></td>
+                      <td colSpan={4}><strong>TOTAL GASTOS</strong></td>
+                      <td><strong>{formatoEuro(parcela.costeTotal)}</strong></td>
+                    </tr>
+                    <tr className="tabla-total">
+                      <td colSpan={4}><strong>TOTAL INGRESOS</strong></td>
+                      <td><strong>{formatoEuro(parcela.ingresos)}</strong></td>
+                    </tr>
+                    <tr className="tabla-total">
+                      <td colSpan={4}><strong>GANANCIA NETA (ingresos − gastos)</strong></td>
+                      <td><strong style={colorGanancia(parcela.gananciaNeta)}>{formatoEuro(parcela.gananciaNeta)}</strong></td>
                     </tr>
 
                   </tbody>
